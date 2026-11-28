@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Templates
+  - `each.delimiter_mapped_scope_key` and `reference.delimiter_mapped_scope_key`: the scope key with its delimiters mapped by the DSL definition's `scope_key_delimiter_mapping`, the form a Terraform label takes.
+
 ## v0.3.0 — 2026-11-27
 
 - Schemas

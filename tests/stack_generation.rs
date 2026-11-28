@@ -705,6 +705,58 @@ fn a_deferred_key_is_written_as_the_expression_it_reads() {
 }
 
 #[test]
+fn a_scope_key_with_a_delimiter_is_written_through_its_delimiter_mapping() {
+    let workspace = MockWorkspace::new("delimiter-mapping");
+    one_module_workspace(&workspace);
+    let delimiter_mapped_config = DSL_CONFIG
+        .replace(
+            "        scope_name: ENTRY\n    references:",
+            "        scope_key_delimiter_mapping: { \"/\": \"_\" }\n        scope_name: ENTRY\n    references:",
+        )
+        .replace("^ref (?<type>[a-z]+)", "^ref (?<type>[a-z_]+)");
+    workspace.write("yaml-dsl.yml", &delimiter_mapped_config);
+    workspace.write(
+        "tfgen.yml",
+        &ONE_MODULE_CONFIG.replace(
+            "module.{{reference.scope_key}}_",
+            "module.{{reference.delimiter_mapped_scope_key}}_",
+        ),
+    );
+    workspace.write(
+        "templates/module.hcl",
+        concat!(
+            "module \"{{each.delimiter_mapped_scope_key}}_{{each.name}}\" {\n",
+            "  source = \"registry.example.com/mock/components//{{each.scope_key}}\"\n",
+            "  config = {{each.value}}\n",
+            "}\n",
+        ),
+    );
+    workspace.write(
+        "stacks/mock-dsl.yml",
+        "mock/key:\n  name mock-main:\n    rotation: true\n",
+    );
+    workspace.write(
+        "stacks/dev/mock-dsl.yml",
+        "mock/queue:\n  name mock-orders:\n    kms_key: ref mock_key.mock_main.arn\n",
+    );
+    let output = workspace.run(&["--no-color", "--stack", "stacks/dev"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let main = workspace.read("stacks/dev/main.tf");
+    for written in [
+        "module \"mock_queue_mock_orders\" {",
+        "source = \"registry.example.com/mock/components//mock/queue\"",
+        "module \"mock_key_mock_main\" {",
+        "kms_key = module.mock_key_mock_main.arn",
+    ] {
+        assert!(main.contains(written), "{written} not in:\n{main}");
+    }
+}
+
+#[test]
 fn a_merge_left_for_the_target_keeps_the_field_its_declaring_key_sets() {
     let workspace = MockWorkspace::new("merge-left-for-target");
     one_module_workspace(&workspace);

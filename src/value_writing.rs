@@ -203,13 +203,18 @@ impl<'w> ValueWriter<'w> {
             })?;
         let position = &value.position;
         let text = |text: &str| Value::string(text, position.clone());
-        let scope_key = match &reference.scope_key {
+        let text_or_null = |scope_key: &Option<String>| match scope_key {
             Some(scope_key) => text(scope_key),
             None => Value::new(ValueKind::Null, position.clone()),
         };
         let reference_value = FixedRoot::Reference.value(
             position,
-            vec![scope_key, text(&reference.name), text(&reference.path)],
+            vec![
+                text_or_null(&reference.scope_key),
+                text_or_null(&reference.delimiter_mapped_scope_key),
+                text(&reference.name),
+                text(&reference.path),
+            ],
         );
         let frame = self.frame.with_reference(&reference_value);
         fill_expression(&rule.template, &frame, self)

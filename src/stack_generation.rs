@@ -816,14 +816,15 @@ fn selectable_declarations(resolved: &ResolvedUnit) -> Vec<SelectableDeclaration
 
 fn declaration_value(declared: &Declared) -> Value {
     let position = &declared.key_position;
-    let scope_key = match &declared.scope_key {
-        Some(scope_key) => Value::string(scope_key.clone(), position.clone()),
+    let text_or_null = |text: &Option<String>| match text {
+        Some(text) => Value::string(text.clone(), position.clone()),
         None => Value::new(ValueKind::Null, position.clone()),
     };
     FixedRoot::DeclarationEach.value(
         position,
         vec![
-            scope_key,
+            text_or_null(&declared.scope_key),
+            text_or_null(&declared.delimiter_mapped_scope_key),
             Value::string(declared.name.clone(), position.clone()),
             declared.value.clone(),
         ],
@@ -846,9 +847,17 @@ fn scope_key_value(scope_key: &str, members: &[&Declared]) -> Value {
         ),
         position.clone(),
     );
+    let delimiter_mapped_scope_key = members[0]
+        .delimiter_mapped_scope_key
+        .as_deref()
+        .unwrap_or(scope_key);
     FixedRoot::ScopeKeyEach.value(
         position,
-        vec![Value::string(scope_key, position.clone()), declarations],
+        vec![
+            Value::string(scope_key, position.clone()),
+            Value::string(delimiter_mapped_scope_key, position.clone()),
+            declarations,
+        ],
     )
 }
 

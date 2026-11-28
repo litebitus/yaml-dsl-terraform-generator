@@ -3069,9 +3069,9 @@ checksum = "66fee0b777b0f5ac1c69bb06d361268faafa61cd4682ae064a171c16c433e9e4"
 
 [[package]]
 name = "yaml-dsl-compiler"
-version = "0.3.1"
+version = "0.3.2-snapshot.20261128222120"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2eef30d9225eec4121a87a4c583ee17f1ad55fe66dc2acc021e384c309ea6b35"
+checksum = "b3c67385cbf489ddeea62893f8588ae1d557dcca34a0a246878841199f336520"
 dependencies = [
  "fancy-regex 0.20.0",
  "globset",
@@ -3082,9 +3082,9 @@ dependencies = [
 
 [[package]]
 name = "yaml-dsl-spec"
-version = "0.5.0"
+version = "0.5.1-snapshot.20261128221547"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "620c047f3b5beb60b7c44fe1605978c44aac0fc5adf35d5f97d9076f42d2528c"
+checksum = "cd431deb523d4fc8ce08df7347e9993beb91ee740816f54fef77d9d1974800c1"
 dependencies = [
  "fancy-regex 0.20.0",
  "jsonschema",
@@ -3097,9 +3097,9 @@ dependencies = [
 
 [[package]]
 name = "yaml-dsl-spec-diagnostic-renderer"
-version = "0.5.0"
+version = "0.5.1-snapshot.20261128221547"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46f977349e4fd76e0e571926667635bc221a3e5aeb34a771e694db5fe8c6f255"
+checksum = "4393ee8707ecc9c2390354391649b0b0f656b429ac2616512a87fc23b9e6a72f"
 dependencies = [
  "unicode-linebreak",
  "unicode-width",
@@ -3108,9 +3108,9 @@ dependencies = [
 
 [[package]]
 name = "yaml-dsl-spec-schema-reader-github"
-version = "0.5.0"
+version = "0.5.1-snapshot.20261128221547"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b399650592bffb48dec31e9174639521f1609945155be135423921045c970fca"
+checksum = "f13a3990a3ab0f81c7f4902b6e6ab30acbf7cba83bdc49235b3f7febd81b295f"
 dependencies = [
  "serde_json",
  "yaml-dsl-spec",
@@ -3118,9 +3118,9 @@ dependencies = [
 
 [[package]]
 name = "yaml-dsl-spec-schema-reader-s3"
-version = "0.5.0"
+version = "0.5.1-snapshot.20261128221547"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fbc59138d15a1725a1d5e8ff9d49fb2ca2306c35d138193a88b9f1f4cdc5b041"
+checksum = "7fd2f96ceb8f3bef0e9df30b25277410111f207e21ec3c75c792f18e74b9fd99"
 dependencies = [
  "aws-config",
  "aws-sdk-s3",

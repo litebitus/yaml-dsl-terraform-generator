@@ -51,10 +51,12 @@ impl FixedRoot {
 
     pub fn fields(self) -> &'static [&'static str] {
         match self {
-            FixedRoot::DeclarationEach => &["scope_key", "name", "value"],
-            FixedRoot::ScopeKeyEach => &["name", "declarations"],
+            FixedRoot::DeclarationEach => {
+                &["scope_key", "delimiter_mapped_scope_key", "name", "value"]
+            }
+            FixedRoot::ScopeKeyEach => &["name", "delimiter_mapped_scope_key", "declarations"],
             FixedRoot::EntryEach => &["key", "value"],
-            FixedRoot::Reference => &["scope_key", "name", "path"],
+            FixedRoot::Reference => &["scope_key", "delimiter_mapped_scope_key", "name", "path"],
         }
     }
 

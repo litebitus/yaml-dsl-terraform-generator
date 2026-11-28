@@ -307,10 +307,13 @@ Each entry of `blocks` writes one template for every part of the folded document
 
 | `each` | Selects | `each` in the template holds |
 |---|---|---|
-| `declaration` | every name declared in `scope` | `scope_key`, `name` as the declaration spells it, `value` |
-| `scope_key` | every scope key of `scope`, a scope named by its parent key | `name`, `declarations`: each declaration under it, by name, with its value |
+| `declaration` | every name declared in `scope` | `scope_key`, `delimiter_mapped_scope_key`, `name` as the declaration spells it, `value` |
+| `scope_key` | every scope key of `scope`, a scope named by its parent key | `name`, `delimiter_mapped_scope_key`, `declarations`: each declaration under it, by name, with its value |
 | `entry` | every entry the JSONPath `path` selects | `key`, `value` |
 | left out | the stack, once | nothing; the template has no `each` |
+
+- `scope_key` is the parent key as the document writes it, such as `mock/queue`; `scope_keys` and `scope_keys_except` match it.
+- `delimiter_mapped_scope_key` is that key with its delimiters mapped by the declaration rule's `scope_key_delimiter_mapping`, such as `mock_queue`, the form a Terraform label takes.
 
 A block narrows what it selects with `scope_keys`, `scope_keys_except` and `value_matches`, a pattern the value's text matches. A part is written by the first block that selects it, so a block for an exception goes before the general one:
 
@@ -379,7 +382,7 @@ A template reads the refs of every root below. A root a rule provides exists onl
 | Root | Provided by | Fields |
 |---|---|---|
 | `each` | a block with `each`, or a `values` entry with `each` | what the block selects, as in Blocks; the selected entry's fields for a `values` entry |
-| `reference` | a `references` template | `scope_key`, `name`, `path`: the text after the name |
+| `reference` | a `references` template | `scope_key` and `delimiter_mapped_scope_key` of the declaration it names, as in Blocks, `name`, `path`: the text after the name |
 | `values` | a generator's templates | the names under its `values` |
 
 A collection writes one block for all declarations of a scope key:
