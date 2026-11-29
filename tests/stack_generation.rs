@@ -709,13 +709,13 @@ fn a_deferred_key_is_written_as_the_expression_it_reads() {
 }
 
 #[test]
-fn a_scope_key_with_a_delimiter_is_written_through_its_delimiter_mapping() {
+fn a_qualified_name_with_delimiters_is_written_through_its_delimiter_mapping() {
     let workspace = MockWorkspace::new("delimiter-mapping");
     one_module_workspace(&workspace);
     let delimiter_mapped_config = DSL_CONFIG
         .replace(
             "        scope_name: ENTRY\n    references:",
-            "        scope_key_delimiter_mapping: { \"/\": \"_\" }\n        scope_name: ENTRY\n    references:",
+            "        qualified_name_delimiter_mapping: { \"/\": \"_\" }\n        scope_name: ENTRY\n    references:",
         )
         .replace("^ref (?<type>[a-z]+)", "^ref (?<type>[a-z_]+)");
     workspace.write("yaml-dsl.yml", &delimiter_mapped_config);
@@ -737,11 +737,11 @@ fn a_scope_key_with_a_delimiter_is_written_through_its_delimiter_mapping() {
     );
     workspace.write(
         "stacks/mock-dsl.yml",
-        "mock/key:\n  name mock-main:\n    rotation: true\n",
+        "mock/key:\n  name team/mock-main:\n    rotation: true\n",
     );
     workspace.write(
         "stacks/dev/mock-dsl.yml",
-        "mock/queue:\n  name mock-orders:\n    kms_key: ref mock_key.mock_main.arn\n",
+        "mock/queue:\n  name mock-orders:\n    kms_key: ref mock_key.team_mock_main.arn\n",
     );
     let output = workspace.run(&["--no-color", "--stack", "stacks/dev"]);
     assert!(
@@ -753,8 +753,8 @@ fn a_scope_key_with_a_delimiter_is_written_through_its_delimiter_mapping() {
     for written in [
         "module \"mock_queue_mock_orders\" {",
         "source = \"registry.example.com/mock/components//mock/queue\"",
-        "module \"mock_key_mock_main\" {",
-        "kms_key = module.mock_key_mock_main.arn",
+        "module \"mock_key_team_mock_main\" {",
+        "kms_key = module.mock_key_team_mock_main.arn",
     ] {
         assert!(main.contains(written), "{written} not in:\n{main}");
     }
@@ -850,7 +850,7 @@ fn dispatch_workspace(workspace: &MockWorkspace, overlay: &str) {
         )
         .replace(
             "        scope_name: ENTRY\n    references:",
-            "        scope_key_delimiter_mapping: { \"/\": \"_\" }\n        scope_name: ENTRY\n    references:",
+            "        qualified_name_delimiter_mapping: { \"/\": \"_\" }\n        scope_name: ENTRY\n    references:",
         )
         .replace("^ref (?<type>[a-z]+)", "^ref (?<type>[a-z_]+)");
     workspace.write("yaml-dsl.yml", &dispatch_dsl_config);

@@ -3069,9 +3069,9 @@ checksum = "66fee0b777b0f5ac1c69bb06d361268faafa61cd4682ae064a171c16c433e9e4"
 
 [[package]]
 name = "yaml-dsl-compiler"
-version = "0.3.2-snapshot.20261128222120"
+version = "0.3.2-snapshot.20261129040808"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b3c67385cbf489ddeea62893f8588ae1d557dcca34a0a246878841199f336520"
+checksum = "7d7d0c0614d44fcce4a15f34f4dcb288a19c420d2f4b4b7b9dfb445abdf3b9c7"
 dependencies = [
  "fancy-regex 0.20.0",
  "globset",
@@ -3082,9 +3082,9 @@ dependencies = [
 
 [[package]]
 name = "yaml-dsl-spec"
-version = "0.5.1-snapshot.20261128221547"
+version = "0.5.1-snapshot.20261129040343"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cd431deb523d4fc8ce08df7347e9993beb91ee740816f54fef77d9d1974800c1"
+checksum = "1d9189d904cda1c9b90644debccb524af75dc964f3a4f74ec242a94f780f91f9"
 dependencies = [
  "fancy-regex 0.20.0",
  "jsonschema",
@@ -3097,9 +3097,9 @@ dependencies = [
 
 [[package]]
 name = "yaml-dsl-spec-diagnostic-renderer"
-version = "0.5.1-snapshot.20261128221547"
+version = "0.5.1-snapshot.20261129040343"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4393ee8707ecc9c2390354391649b0b0f656b429ac2616512a87fc23b9e6a72f"
+checksum = "2a002c3fbeeb85d4fee8ecb27e794684721db4c000a72de877198f9313dd960d"
 dependencies = [
  "unicode-linebreak",
  "unicode-width",
@@ -3108,9 +3108,9 @@ dependencies = [
 
 [[package]]
 name = "yaml-dsl-spec-schema-reader-github"
-version = "0.5.1-snapshot.20261128221547"
+version = "0.5.1-snapshot.20261129040343"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f13a3990a3ab0f81c7f4902b6e6ab30acbf7cba83bdc49235b3f7febd81b295f"
+checksum = "8d22d7a334d8a1101b49aa3b18777aefbf5d6c943002fae5192f7d98803ebcbc"
 dependencies = [
  "serde_json",
  "yaml-dsl-spec",
@@ -3118,9 +3118,9 @@ dependencies = [
 
 [[package]]
 name = "yaml-dsl-spec-schema-reader-s3"
-version = "0.5.1-snapshot.20261128221547"
+version = "0.5.1-snapshot.20261129040343"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7fd2f96ceb8f3bef0e9df30b25277410111f207e21ec3c75c792f18e74b9fd99"
+checksum = "bdea3aa0aea1bafc8fc7f2ae10fcfaba41792c33a48c24d528aa7cf38241bef1"
 dependencies = [
  "aws-config",
  "aws-sdk-s3",

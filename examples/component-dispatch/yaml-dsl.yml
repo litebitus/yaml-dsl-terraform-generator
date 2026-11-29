@@ -26,7 +26,7 @@ dsls:
         name_source: key
         key_token: last_word
         name_spelling: dashes_as_underscores
-        scope_key_delimiter_mapping: { "/": "_" }
+        qualified_name_delimiter_mapping: { "/": "_" }
         meta_argument_name: null
         declares_every_name: false
         scope_name: RESOURCE

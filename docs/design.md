@@ -313,7 +313,7 @@ Each entry of `blocks` writes one template for every part of the folded document
 | left out | the stack, once | nothing; the template has no `each` |
 
 - `scope_key` is the parent key as the document writes it, such as `mock/queue`; `scope_keys` and `scope_keys_except` match it.
-- `delimiter_mapped_scope_key` is that key with its delimiters mapped by the declaration rule's `scope_key_delimiter_mapping`, such as `mock_queue`, the form a Terraform label takes.
+- `delimiter_mapped_scope_key` is that key with its delimiters mapped by the declaration rule's `qualified_name_delimiter_mapping`, such as `mock_queue`, the form a Terraform label takes. `name` is mapped by it too: an alias `mock/main` is `mock_main`.
 
 A block narrows what it selects with `scope_keys`, `scope_keys_except`, `scope_key_matches`, a pattern the scope key matches, and `value_matches`, a pattern the value's text matches. A part is written by the first block that selects it, so a block for an exception goes before the general one:
 
