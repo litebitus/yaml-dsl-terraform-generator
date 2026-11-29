@@ -99,7 +99,7 @@
         },
         "values": {
           "type": "object",
-          "description": "Values computed once per stack, read as `values.<name>`.",
+          "description": "Values computed once per stack, read as `values.<name>`; read in a dispatched block, once per combination, where it can read `dispatch.<name>`.",
           "additionalProperties": { "$ref": "#/$defs/value_rule" }
         },
         "blocks": {

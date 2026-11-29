@@ -25,6 +25,11 @@
       "description": "Encryption keys, each keyed `name <key name>`.",
       "additionalProperties": { "$ref": "#/$defs/key" }
     },
+    "role": {
+      "type": "object",
+      "description": "Roles, global on their cloud, each keyed `name <role name>`.",
+      "additionalProperties": { "$ref": "#/$defs/role" }
+    },
     "queue": {
       "type": "object",
       "description": "Queues, each keyed `name <queue name>`.",
@@ -60,10 +65,22 @@
           "type": "string",
           "description": "The key that encrypts the queue, as a reference."
         },
+        "reader_role": {
+          "type": "string",
+          "description": "The role that reads the queue, as a reference."
+        },
         "source_repository": {
           "type": "string",
           "description": "The repository whose code reads the queue, as a reference."
         }
+      }
+    },
+    "role": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "The role's name." }
       }
     },
     "repository": {

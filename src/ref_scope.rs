@@ -144,16 +144,19 @@ pub struct StackContext<'c> {
 
 /// A generator's roots for one stack: `fold`, the stack's folded document, and
 /// `values`, computed once, when first read, from the document and its
-/// declarations.
+/// declarations; for a dispatched block, once per combination, which they read as
+/// `dispatch`.
 pub struct GeneratorContext<'c> {
     pub fold: Value,
     pub declarations: Vec<SelectableDeclaration>,
+    pub dispatch: Option<Value>,
     value_rules: &'c [(String, ValueRule)],
     computed_values: LazyTable,
 }
 
 /// A declaration as a value selects it, in the document's order: its scope, its
 /// scope key, and what a template reads as `each` for it.
+#[derive(Clone)]
 pub struct SelectableDeclaration {
     pub scope: String,
     pub scope_key: Option<String>,
@@ -245,7 +248,20 @@ impl<'c> GeneratorContext<'c> {
         Self {
             fold,
             declarations,
+            dispatch: None,
             value_rules,
+            computed_values: LazyTable::default(),
+        }
+    }
+
+    /// The same roots for one combination of a dispatched block, its `values`
+    /// computed afresh, reading `dispatch`.
+    pub fn for_combination(&self, dispatch: Value) -> Self {
+        Self {
+            fold: self.fold.clone(),
+            declarations: self.declarations.clone(),
+            dispatch: Some(dispatch),
+            value_rules: self.value_rules,
             computed_values: LazyTable::default(),
         }
     }
@@ -264,7 +280,7 @@ impl<'c> GeneratorContext<'c> {
                 stack,
                 generator: Some(self),
                 each: None,
-                dispatch: None,
+                dispatch: self.dispatch.as_ref(),
                 reference: None,
             };
             evaluate_value_rule(rule, &frame).map(Some)

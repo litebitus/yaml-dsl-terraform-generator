@@ -6,6 +6,20 @@ module "mock_repository_mock_app" {
   config  = { name = "mock-app", visibility = "private" }
 }
 
+module "role_mock_reader_aws" {
+  source    = "registry.example.com/mock-org/components/mock//role/aws"
+  version   = local.modules_version
+  providers = { aws = aws.mock-region-1 }
+  config    = { name = "mock-reader" }
+}
+
+module "role_mock_reader_gcp" {
+  source    = "registry.example.com/mock-org/components/mock//role/gcp"
+  version   = local.modules_version
+  providers = { gcp = gcp.mock-region-3 }
+  config    = { name = "mock-reader" }
+}
+
 module "key_mock_main_aws_mock-region-1" {
   source    = "registry.example.com/mock-org/components/mock//key/aws"
   version   = local.modules_version
@@ -34,8 +48,9 @@ module "queue_mock_orders_aws_mock-region-1" {
 
   config = {
     name               = "mock-orders"
-    visibility_seconds = 30
+    visibility_seconds = 60
     kms_key            = module.key_mock_main_aws_mock-region-1.arn
+    reader_role        = module.role_mock_reader_aws.arn
     source_repository  = module.mock_repository_mock_app.full_name
   }
 }
@@ -47,8 +62,9 @@ module "queue_mock_orders_aws_mock-region-2" {
 
   config = {
     name               = "mock-orders"
-    visibility_seconds = 30
+    visibility_seconds = 60
     kms_key            = module.key_mock_main_aws_mock-region-2.arn
+    reader_role        = module.role_mock_reader_aws.arn
     source_repository  = module.mock_repository_mock_app.full_name
   }
 }
@@ -60,8 +76,9 @@ module "queue_mock_orders_gcp_mock-region-3" {
 
   config = {
     name               = "mock-orders"
-    visibility_seconds = 30
+    visibility_seconds = 60
     kms_key            = module.key_mock_main_gcp_mock-region-3.arn
+    reader_role        = module.role_mock_reader_gcp.arn
     source_repository  = module.mock_repository_mock_app.full_name
   }
 }

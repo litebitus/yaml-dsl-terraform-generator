@@ -345,7 +345,7 @@ With these rules, `ref lookup.mock_vpc.id` is written `module.lookup.o["mock_vpc
 
 ### Values
 
-`values` computes literals once per stack, for templates that need what the document leaves implicit:
+`values` computes literals once per stack, for templates that need what the document leaves implicit; read in a dispatched block, once per combination, where it can read `dispatch`:
 
 ```yaml
 values:
@@ -382,7 +382,7 @@ A template reads the refs of every root below. A root a rule provides exists onl
 | Root | Provided by | Fields |
 |---|---|---|
 | `each` | a block with `each`, or a `values` entry with `each` | what the block selects, as in Blocks; the selected entry's fields for a `values` entry |
-| `dispatch` | a block with `dispatch_dimensions`, and the references written in it | each dimension's value in the combination being written, by the dimension's name |
+| `dispatch` | a block with `dispatch_dimensions`, the references written in it, and the `values` they read | each dimension's value in the combination being written, by the dimension's name |
 | `reference` | a `references` template | `scope_key` and `delimiter_mapped_scope_key` of the declaration it names, as in Blocks, `name`, `path`: the text after the name |
 | `values` | a generator's templates | the names under its `values` |
 
@@ -518,11 +518,11 @@ module "{{each.delimiter_mapped_scope_key}}_{{each.name}}_{{dispatch.cloud}}_{{d
 }
 ```
 
-A `dev` stack declaring `cloud: { aws: { regions: [mock-region-1, mock-region-2] }, gcp: {} }` gets `module "key_mock_main_aws_mock-region-1"`, its `kms_key` reference written `module.key_mock_main_aws_mock-region-1.arn`, then the same in `mock-region-2`, and on `gcp` in the env's `mock-region-3`. `examples/component-dispatch` holds the whole config, with a provider configuration per region, and what it generates.
+A stack states no `cloud` and takes its env's clouds and regions; one whose resources go elsewhere states only what differs. With the env's `aws` in `mock-region-1` and `mock-region-2`, a stack gets `module "key_mock_main_aws_mock-region-1"`, its `kms_key` reference written `module.key_mock_main_aws_mock-region-1.arn`, then the same in `mock-region-2`. `examples/component-dispatch` holds the whole config and what it generates: a stack on its env's defaults, one overriding them, a type global on its cloud dispatched on `cloud` alone, a value computed per cloud, and a provider configuration per region.
 
 - `dispatch_dimensions` maps each dimension's name to a `value` and a `default`, as a `values` entry writes them. A dimension's values are the keys of the map it gives, or the items of the list.
-- The combinations come in the order the dimensions are written, each dimension's values in the order they are given. A dimension reads those written before it as `dispatch.<name>`.
-- The block's template, and every reference written in it, read `dispatch.<name>`: a reference reaches the module of the same combination.
+- The combinations come in the order the dimensions are written, each dimension's values in the order they are given. A dimension can read those written before it as `dispatch.<name>`.
+- The block's template, every reference written in it, and every `values` entry they read, can read `dispatch.<name>`: a reference reaches the module of the same combination, and a value is computed once per combination.
 - A dimension with no values leaves the block unwritten. A dimension giving neither a map nor a list is an error at its name.
 - A type that takes fewer dimensions, such as one with no region, is an exception: a block of its own before the general one, with only the dimensions it takes. A type that takes none, such as a platform's, is selected by `scope_keys`, or by `scope_key_matches` where its keys share a shape.
 

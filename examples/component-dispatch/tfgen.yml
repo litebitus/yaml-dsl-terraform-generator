@@ -5,19 +5,37 @@ globals:
   dev:
     cloud:
       aws:
-        regions: [mock-region-1]
+        regions: [mock-region-1, mock-region-2]
       gcp:
         regions: [mock-region-3]
+  prod:
+    cloud:
+      aws:
+        regions: [mock-region-4]
+      gcp:
+        regions: [mock-region-6]
 
 generators:
   mock-dsl:
     written_to: main.tf
+    values:
+      first_region:
+        value: '{{fold["cloud"][dispatch.cloud]["regions"][0]}}'
+        default: "{{tfgen[stack.env].cloud[dispatch.cloud].regions[0]}}"
     blocks:
       - template: templates/platform_module.hcl
         each: declaration
         scope: RESOURCE
         scope_key_matches: "/"
-      - template: templates/cloud_module.hcl
+      - template: templates/global_module.hcl
+        each: declaration
+        scope: RESOURCE
+        scope_keys: [role]
+        dispatch_dimensions:
+          cloud:
+            value: '{{fold["cloud"]}}'
+            default: "{{tfgen[stack.env].cloud}}"
+      - template: templates/regional_module.hcl
         each: declaration
         scope: RESOURCE
         dispatch_dimensions:
@@ -40,6 +58,9 @@ generators:
       - scope: RESOURCE
         scope_key_matches: "/"
         template: "module.{{reference.delimiter_mapped_scope_key}}_{{reference.name}}{{reference.path}}"
+      - scope: RESOURCE
+        scope_keys: [role]
+        template: "module.{{reference.delimiter_mapped_scope_key}}_{{reference.name}}_{{dispatch.cloud}}{{reference.path}}"
       - scope: RESOURCE
         template: "module.{{reference.delimiter_mapped_scope_key}}_{{reference.name}}_{{dispatch.cloud}}_{{dispatch.region}}{{reference.path}}"
 

@@ -684,9 +684,15 @@ fn generator_file(
                 continue;
             }
         };
+        let combination_contexts: Vec<Option<GeneratorContext<'_>>> = combinations
+            .into_iter()
+            .map(|combination| {
+                combination.map(|dispatch| generator_context.for_combination(dispatch))
+            })
+            .collect();
         let Some(selected) = selected else {
-            for combination in &combinations {
-                let combination_frame = frame_for_combination(frame, combination.as_ref());
+            for combination_context in &combination_contexts {
+                let combination_frame = frame_for_combination(frame, combination_context.as_ref());
                 let combination_writer = ValueWriter::new(&generator.references, combination_frame);
                 match fill_body(&block.template, &combination_frame, &combination_writer) {
                     Ok(items) => once_items.extend(items),
@@ -699,8 +705,8 @@ fn generator_file(
             if claimed.contains(&path) {
                 continue;
             }
-            for combination in &combinations {
-                let combination_frame = frame_for_combination(frame, combination.as_ref());
+            for combination_context in &combination_contexts {
+                let combination_frame = frame_for_combination(frame, combination_context.as_ref());
                 let combination_writer = ValueWriter::new(&generator.references, combination_frame);
                 let each_frame = combination_frame.with_each(&each);
                 match fill_body(&block.template, &each_frame, &combination_writer) {
@@ -879,10 +885,18 @@ fn dimension_values(
     }
 }
 
-/// `frame`, reading `combination` as `dispatch` where there is one.
-fn frame_for_combination<'f>(frame: RefFrame<'f>, combination: Option<&'f Value>) -> RefFrame<'f> {
-    match combination {
-        Some(combination) => frame.with_dispatch(combination),
+/// `frame`, reading a combination's generator roots, and the combination as
+/// `dispatch`, where there is one.
+fn frame_for_combination<'f>(
+    frame: RefFrame<'f>,
+    combination_context: Option<&'f GeneratorContext<'f>>,
+) -> RefFrame<'f> {
+    match combination_context {
+        Some(combination_context) => RefFrame {
+            generator: Some(combination_context),
+            dispatch: combination_context.dispatch.as_ref(),
+            ..frame
+        },
         None => frame,
     }
 }

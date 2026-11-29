@@ -972,6 +972,59 @@ fn a_stack_stating_no_dimension_values_takes_the_defaults() {
 }
 
 #[test]
+fn a_value_read_in_a_dispatched_block_is_computed_for_each_combination() {
+    let workspace = MockWorkspace::new("dispatch-values");
+    dispatch_workspace(
+        &workspace,
+        "cloud:\n  mock-cloud-a:\n    regions: [mock-region-1, mock-region-2]\n  mock-cloud-b: {}\n",
+    );
+    workspace.write(
+        "tfgen.yml",
+        &DISPATCH_CONFIG.replace(
+            "    blocks:\n",
+            concat!(
+                "    values:\n",
+                "      cloud_regions:\n",
+                "        value: '{{fold[\"cloud\"][dispatch.cloud][\"regions\"]}}'\n",
+                "        default: \"{{tfgen[stack.env].cloud[dispatch.cloud].regions}}\"\n",
+                "    blocks:\n",
+            ),
+        ),
+    );
+    workspace.write(
+        "templates/cloud_module.hcl",
+        concat!(
+            "module \"{{each.delimiter_mapped_scope_key}}_{{each.name}}_{{dispatch.cloud}}_{{dispatch.region}}\" {\n",
+            "  config = merge({{each.value}}, { regions = {{values.cloud_regions}} })\n",
+            "}\n",
+        ),
+    );
+    let output = workspace.run(&["--no-color", "--stack", "stacks/dev"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let main = workspace.read("stacks/dev/main.tf");
+    for (label, regions) in [
+        (
+            "key_mock_main_mock-cloud-a_mock-region-2",
+            "regions = [\"mock-region-1\", \"mock-region-2\"]",
+        ),
+        (
+            "key_mock_main_mock-cloud-b_mock-region-3",
+            "regions = [\"mock-region-3\"]",
+        ),
+    ] {
+        let module = main
+            .split("module \"")
+            .find(|module| module.starts_with(label))
+            .unwrap_or_else(|| panic!("{label} not in:\n{main}"));
+        assert!(module.contains(regions), "{regions} not in:\n{module}");
+    }
+}
+
+#[test]
 fn a_dimension_giving_neither_a_map_nor_a_list_is_an_error_at_its_name() {
     let workspace = MockWorkspace::new("dispatch-scalar");
     dispatch_workspace(&workspace, "cloud: mock-cloud-a\n");
@@ -1963,10 +2016,30 @@ fn each_example_generates_the_files_it_commits() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let stack_count: usize = EXAMPLES
+        .iter()
+        .map(|example| descriptor_count(&manifest.join(example)))
+        .sum();
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        format!("0 of {} stacks changed\n", EXAMPLES.len())
+        format!("0 of {stack_count} stacks changed\n")
     );
+}
+
+/// How many stack descriptors the folder holds, at any depth.
+fn descriptor_count(folder: &Path) -> usize {
+    fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .map(|entry| {
+            if entry.file_type().unwrap().is_dir() {
+                descriptor_count(&entry.path())
+            } else {
+                usize::from(entry.file_name() == "stack.tg.hcl")
+            }
+        })
+        .sum()
 }
 
 #[test]

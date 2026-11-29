@@ -6,7 +6,7 @@ dsls:
     file_excludes: []
     schema_search_paths: ["{config_root}/mock-dsl.schema.json"]
     layers:
-      overlay_folders: [dev]
+      overlay_folders: [dev, prod]
       common_layer_discovery: ancestor
       duplicate_check: { depth: 2, key_depths: {}, skip_keys: [] }
     placeholder:
