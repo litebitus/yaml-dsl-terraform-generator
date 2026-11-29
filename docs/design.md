@@ -315,7 +315,7 @@ Each entry of `blocks` writes one template for every part of the folded document
 - `scope_key` is the parent key as the document writes it, such as `mock/queue`; `scope_keys` and `scope_keys_except` match it.
 - `delimiter_mapped_scope_key` is that key with its delimiters mapped by the declaration rule's `scope_key_delimiter_mapping`, such as `mock_queue`, the form a Terraform label takes.
 
-A block narrows what it selects with `scope_keys`, `scope_keys_except` and `value_matches`, a pattern the value's text matches. A part is written by the first block that selects it, so a block for an exception goes before the general one:
+A block narrows what it selects with `scope_keys`, `scope_keys_except`, `scope_key_matches`, a pattern the scope key matches, and `value_matches`, a pattern the value's text matches. A part is written by the first block that selects it, so a block for an exception goes before the general one:
 
 ```yaml
 blocks:
@@ -330,7 +330,7 @@ blocks:
 
 ### References
 
-Each entry of `references` is a template for the references of one scope, tried in order; the first that matches writes the reference. `scope_keys` and `path_matches`, a pattern the reference's path matches, narrow an entry:
+Each entry of `references` is a template for the references of one scope, tried in order; the first that matches writes the reference. `scope_keys`, `scope_key_matches`, a pattern the scope key matches, and `path_matches`, a pattern the reference's path matches, narrow an entry:
 
 ```yaml
 references:
@@ -382,6 +382,7 @@ A template reads the refs of every root below. A root a rule provides exists onl
 | Root | Provided by | Fields |
 |---|---|---|
 | `each` | a block with `each`, or a `values` entry with `each` | what the block selects, as in Blocks; the selected entry's fields for a `values` entry |
+| `dispatch` | a block with `dispatch_dimensions`, and the references written in it | each dimension's value in the combination being written, by the dimension's name |
 | `reference` | a `references` template | `scope_key` and `delimiter_mapped_scope_key` of the declaration it names, as in Blocks, `name`, `path`: the text after the name |
 | `values` | a generator's templates | the names under its `values` |
 
@@ -466,6 +467,65 @@ module "queue_mock_orders" {
 - A type the map does not hold is an error naming it.
 - Types whose modules differ in more than source and version get `blocks` entries of their own, selected by `scope_keys`.
 
+### Component dispatch
+
+A declaration is dispatched to the component that implements it. A type may have several implementations, and which of them a stack takes is a dispatch dimension the user defines: a name and its values. A block writes each part it selects, or its template alone where it has no `each`, once for every combination of its dimensions' values. `tfgen` gives a dimension no meaning; what a template does with its value, such as completing a module's source or choosing a provider configuration, is configuration.
+
+A cloud dimension picks a type's component, and a region dimension picks the provider configuration it runs with. A stack states both, or takes its env's:
+
+```yaml
+globals:
+  dev:
+    cloud:
+      aws:
+        regions: [mock-region-1]
+      gcp:
+        regions: [mock-region-3]
+
+generators:
+  mock-dsl:
+    written_to: main.tf
+    blocks:
+      - template: templates/platform_module.hcl
+        each: declaration
+        scope: ENTRY
+        scope_key_matches: "/"
+      - template: templates/cloud_module.hcl
+        each: declaration
+        scope: ENTRY
+        dispatch_dimensions:
+          cloud:
+            value: '{{fold["cloud"]}}'
+            default: '{{tfgen[stack.env].cloud}}'
+          region:
+            value: '{{fold["cloud"][dispatch.cloud]["regions"]}}'
+            default: '{{tfgen[stack.env].cloud[dispatch.cloud].regions}}'
+    references:
+      - scope: ENTRY
+        scope_key_matches: "/"
+        template: "module.{{reference.delimiter_mapped_scope_key}}_{{reference.name}}{{reference.path}}"
+      - scope: ENTRY
+        template: "module.{{reference.delimiter_mapped_scope_key}}_{{reference.name}}_{{dispatch.cloud}}_{{dispatch.region}}{{reference.path}}"
+```
+
+`templates/cloud_module.hcl`:
+
+```hcl
+module "{{each.delimiter_mapped_scope_key}}_{{each.name}}_{{dispatch.cloud}}_{{dispatch.region}}" {
+  source    = "registry.example.com/mock/components//{{each.scope_key}}/{{dispatch.cloud}}"
+  providers = { {{dispatch.cloud}} = {{dispatch.cloud}}.{{dispatch.region}} }
+  config    = {{each.value}}
+}
+```
+
+A `dev` stack declaring `cloud: { aws: { regions: [mock-region-1, mock-region-2] }, gcp: {} }` gets `module "key_mock_main_aws_mock-region-1"`, its `kms_key` reference written `module.key_mock_main_aws_mock-region-1.arn`, then the same in `mock-region-2`, and on `gcp` in the env's `mock-region-3`. `examples/component-dispatch` holds the whole config, with a provider configuration per region, and what it generates.
+
+- `dispatch_dimensions` maps each dimension's name to a `value` and a `default`, as a `values` entry writes them. A dimension's values are the keys of the map it gives, or the items of the list.
+- The combinations come in the order the dimensions are written, each dimension's values in the order they are given. A dimension reads those written before it as `dispatch.<name>`.
+- The block's template, and every reference written in it, read `dispatch.<name>`: a reference reaches the module of the same combination.
+- A dimension with no values leaves the block unwritten. A dimension giving neither a map nor a list is an error at its name.
+- A type that takes fewer dimensions, such as one with no region, is an exception: a block of its own before the general one, with only the dimensions it takes. A type that takes none, such as a platform's, is selected by `scope_keys`, or by `scope_key_matches` where its keys share a shape.
+
 ### What a value becomes
 
 | In the folded document | Written as |
@@ -538,7 +598,7 @@ A ref, `{{<root>.<path>}}`, stands in a template, a global or a generator settin
   | `stack.__data_files__` | the files the stack reads: its documents, the files `data_files` name, and the files calls read |
   | `stack.__required_providers__` | each provider the stack's named templates require, by local name, with its `source` |
 
-- A ref standing as a whole HCL value is written as that value. A ref inside a quoted string is written as text, and its value must be a scalar. A ref standing alone in a block's body holds a map, and is written as one attribute per entry:
+- A ref standing as a whole HCL value is written as that value. A ref inside a quoted string is written as text, and its value must be a scalar, and so is a ref standing as a key before `=`, such as `{ {{dispatch.cloud}} = … }`. A ref standing alone in a block's body holds a map, and is written as one attribute per entry:
 
   ```hcl
   locals {

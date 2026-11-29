@@ -241,6 +241,12 @@ fn matches(rule: &ReferenceRule, reference: &Reference) -> bool {
                 .as_ref()
                 .is_some_and(|scope_key| keys.contains(scope_key))
         })
+        && rule.scope_key_matches.as_ref().is_none_or(|pattern| {
+            reference
+                .scope_key
+                .as_ref()
+                .is_some_and(|scope_key| pattern.is_match(scope_key).unwrap_or(false))
+        })
         && rule
             .path_matches
             .as_ref()

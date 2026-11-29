@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=../../mock-dsl.schema.json
+cloud:
+  aws:
+    regions: [mock-region-1, mock-region-2]
+  gcp: {}

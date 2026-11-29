@@ -2,6 +2,11 @@
 
 Each version is the format a `tfgen.yml` names in its `version`, and the schema file of that name. A version not yet released is headed `## <version> — unreleased`; the release workflow stamps it with the tfgen release that ships it and the date.
 
+## 1.5 — unreleased
+
+- A block takes `dispatch_dimensions`: named dimensions, each a `value` and a `default`, the block written once for every combination of their values, read as `dispatch.<name>`.
+- A block and a reference take `scope_key_matches`, a pattern the scope key matches.
+
 ## 1.4 — tfgen v0.1.0, 2026-11-10
 
 - A generator takes `validation_fallback_to_remote_schemas`, default `false`.

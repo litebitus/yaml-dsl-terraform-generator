@@ -23,7 +23,7 @@ dsls:
         regions: ["$"]
         later_items_of_declaring_list: false
         named_by_parent_key: false
-        builtin_names: [each, fold, stack, tfgen]
+        builtin_names: [dispatch, each, fold, stack, tfgen]
       REFERENCE:
         regions: ["$.generators.*.references"]
         later_items_of_declaring_list: false
@@ -81,7 +81,7 @@ dsls:
         scope_name: REFERENCE
         scope_group: null
         name_group: name
-      - pattern: "^(?<name>each|fold|stack|tfgen)\\b"
+      - pattern: "^(?<name>dispatch|each|fold|stack|tfgen)\\b"
         positions: [whole_placeholder, placeholder_in_text]
         text_after_name_allowed: true
         scope_name: ROOT

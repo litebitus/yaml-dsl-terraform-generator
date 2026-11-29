@@ -234,7 +234,11 @@ fn copy_folder(from: &Path, to: &Path) {
     }
 }
 
-const EXAMPLES: [&str; 2] = ["examples/one-module", "examples/module-per-component"];
+const EXAMPLES: [&str; 3] = [
+    "examples/component-dispatch",
+    "examples/module-per-component",
+    "examples/one-module",
+];
 
 impl Drop for MockWorkspace {
     fn drop(&mut self) {
@@ -798,6 +802,247 @@ fn a_ref_reads_a_list_item_by_its_index_and_an_item_not_there_is_an_error() {
         "{errors}"
     );
     assert!(errors.contains("holds 2 items"), "{errors}");
+}
+
+const DISPATCH_CONFIG: &str = r#"version: "1"
+
+globals:
+  dev:
+    cloud:
+      mock-cloud-a:
+        regions: [mock-region-1]
+      mock-cloud-b:
+        regions: [mock-region-3]
+
+generators:
+  mock-dsl:
+    written_to: main.tf
+    blocks:
+      - template: templates/platform_module.hcl
+        each: declaration
+        scope: ENTRY
+        scope_key_matches: "/"
+      - template: templates/cloud_module.hcl
+        each: declaration
+        scope: ENTRY
+        dispatch_dimensions:
+          cloud:
+            value: '{{fold["cloud"]}}'
+            default: "{{tfgen[stack.env].cloud}}"
+          region:
+            value: '{{fold["cloud"][dispatch.cloud]["regions"]}}'
+            default: "{{tfgen[stack.env].cloud[dispatch.cloud].regions}}"
+    references:
+      - scope: ENTRY
+        scope_key_matches: "/"
+        template: "module.{{reference.delimiter_mapped_scope_key}}_{{reference.name}}{{reference.path}}"
+      - scope: ENTRY
+        template: "module.{{reference.delimiter_mapped_scope_key}}_{{reference.name}}_{{dispatch.cloud}}_{{dispatch.region}}{{reference.path}}"
+"#;
+
+/// A stack whose cloud types are dispatched on `cloud` and `region`, and whose
+/// platform type, `mock/repository`, is not; `overlay` is its dev document.
+fn dispatch_workspace(workspace: &MockWorkspace, overlay: &str) {
+    let dispatch_dsl_config = DSL_CONFIG
+        .replace(
+            "skip_keys: [locals, outputs]",
+            "skip_keys: [cloud, locals, outputs]",
+        )
+        .replace(
+            "        scope_name: ENTRY\n    references:",
+            "        scope_key_delimiter_mapping: { \"/\": \"_\" }\n        scope_name: ENTRY\n    references:",
+        )
+        .replace("^ref (?<type>[a-z]+)", "^ref (?<type>[a-z_]+)");
+    workspace.write("yaml-dsl.yml", &dispatch_dsl_config);
+    workspace.write("mock.schema.json", SCHEMA);
+    workspace.write("tfgen.yml", DISPATCH_CONFIG);
+    workspace.write(
+        "templates/cloud_module.hcl",
+        concat!(
+            "module \"{{each.delimiter_mapped_scope_key}}_{{each.name}}_{{dispatch.cloud}}_{{dispatch.region}}\" {\n",
+            "  source    = \"registry.example.com/mock/components//{{each.scope_key}}/{{dispatch.cloud}}\"\n",
+            "  providers = { {{dispatch.cloud}} = {{dispatch.cloud}}.{{dispatch.region}} }\n",
+            "  config    = {{each.value}}\n",
+            "}\n",
+        ),
+    );
+    workspace.write(
+        "templates/platform_module.hcl",
+        concat!(
+            "module \"{{each.delimiter_mapped_scope_key}}_{{each.name}}\" {\n",
+            "  source = \"registry.example.com/mock/components//{{each.scope_key}}\"\n",
+            "  config = {{each.value}}\n",
+            "}\n",
+        ),
+    );
+    workspace.write(
+        "stacks/mock-dsl.yml",
+        concat!(
+            "mock/repository:\n  name mock-app:\n    visibility: private\n",
+            "key:\n  name mock-main:\n    rotation: true\n",
+            "queue:\n  name mock-orders:\n    kms_key: ref key.mock_main.arn\n",
+            "    repository: ref mock_repository.mock_app.full_name\n",
+        ),
+    );
+    workspace.write("stacks/dev/mock-dsl.yml", overlay);
+    workspace.write(
+        "stacks/dev/stack.tg.hcl",
+        "globals {\n  env   = \"dev\"\n  tfgen = { templates = {} }\n}\n",
+    );
+}
+
+#[test]
+fn a_dispatched_block_writes_each_declaration_once_for_every_combination_of_its_dimensions() {
+    let workspace = MockWorkspace::new("dispatch-combinations");
+    dispatch_workspace(
+        &workspace,
+        "cloud:\n  mock-cloud-a:\n    regions: [mock-region-1, mock-region-2]\n  mock-cloud-b: {}\n",
+    );
+    let output = workspace.run(&["--no-color", "--stack", "stacks/dev"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let main = workspace.read("stacks/dev/main.tf");
+    let labels = [
+        "module \"mock_repository_mock_app\" {",
+        "module \"key_mock_main_mock-cloud-a_mock-region-1\" {",
+        "module \"key_mock_main_mock-cloud-a_mock-region-2\" {",
+        "module \"key_mock_main_mock-cloud-b_mock-region-3\" {",
+        "module \"queue_mock_orders_mock-cloud-a_mock-region-1\" {",
+        "module \"queue_mock_orders_mock-cloud-a_mock-region-2\" {",
+        "module \"queue_mock_orders_mock-cloud-b_mock-region-3\" {",
+    ];
+    let mut previous = 0;
+    for label in labels {
+        let at = main
+            .find(label)
+            .unwrap_or_else(|| panic!("{label} not in:\n{main}"));
+        assert!(at >= previous, "{label} out of order in:\n{main}");
+        previous = at;
+    }
+    for written in [
+        "source = \"registry.example.com/mock/components//mock/repository\"",
+        "source    = \"registry.example.com/mock/components//key/mock-cloud-b\"",
+        "providers = { mock-cloud-a = mock-cloud-a.mock-region-2 }",
+        "kms_key    = module.key_mock_main_mock-cloud-b_mock-region-3.arn",
+        "repository = module.mock_repository_mock_app.full_name",
+    ] {
+        assert!(main.contains(written), "{written} not in:\n{main}");
+    }
+    assert!(
+        !main.contains("mock_repository_mock_app_mock-cloud"),
+        "{main}"
+    );
+}
+
+#[test]
+fn a_stack_stating_no_dimension_values_takes_the_defaults() {
+    let workspace = MockWorkspace::new("dispatch-defaults");
+    dispatch_workspace(&workspace, "key:\n  name mock-main:\n    rotation: false\n");
+    let output = workspace.run(&["--no-color", "--stack", "stacks/dev"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let main = workspace.read("stacks/dev/main.tf");
+    for written in [
+        "module \"key_mock_main_mock-cloud-a_mock-region-1\" {",
+        "module \"key_mock_main_mock-cloud-b_mock-region-3\" {",
+    ] {
+        assert!(main.contains(written), "{written} not in:\n{main}");
+    }
+    assert!(!main.contains("mock-region-2"), "{main}");
+
+    workspace.write("stacks/dev/mock-dsl.yml", "cloud: {}\n");
+    let output = workspace.run(&["--no-color", "--stack", "stacks/dev"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let main = workspace.read("stacks/dev/main.tf");
+    assert!(
+        main.contains("module \"mock_repository_mock_app\" {"),
+        "{main}"
+    );
+    assert!(!main.contains("module \"key_mock_main"), "{main}");
+}
+
+#[test]
+fn a_dimension_giving_neither_a_map_nor_a_list_is_an_error_at_its_name() {
+    let workspace = MockWorkspace::new("dispatch-scalar");
+    dispatch_workspace(&workspace, "cloud: mock-cloud-a\n");
+    let output = workspace.run(&["--no-color", "--stack", "stacks/dev"]);
+    assert!(!output.status.success());
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        errors.contains("dispatch dimension `cloud` gives neither a map nor a list"),
+        "{errors}"
+    );
+    assert!(errors.contains("--> tfgen.yml:23:11"), "{errors}");
+}
+
+#[test]
+fn a_reference_written_outside_a_dispatched_block_reads_no_dispatch() {
+    let workspace = MockWorkspace::new("dispatch-outside");
+    dispatch_workspace(
+        &workspace,
+        "outputs:\n  orders_url: ref queue.mock_orders.url\n",
+    );
+    workspace.write(
+        "tfgen.yml",
+        &DISPATCH_CONFIG.replace(
+            "    references:\n",
+            concat!(
+                "      - template: templates/output.hcl\n",
+                "        each: entry\n",
+                "        path: \"$.outputs.*\"\n",
+                "    references:\n",
+            ),
+        ),
+    );
+    workspace.write(
+        "templates/output.hcl",
+        "output \"{{each.key}}\" {\n  value = {{each.value}}\n}\n",
+    );
+    let output = workspace.run(&["--no-color", "--stack", "stacks/dev"]);
+    assert!(!output.status.success());
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        errors.contains("`dispatch.cloud` reads a root that is not read here"),
+        "{errors}"
+    );
+}
+
+#[test]
+fn dispatch_dimensions_and_scope_key_matches_are_fields_from_format_1_5() {
+    let workspace = MockWorkspace::new("dispatch-version");
+    dispatch_workspace(&workspace, "cloud: {}\n");
+    workspace.write(
+        "tfgen.yml",
+        &DISPATCH_CONFIG.replacen("version: \"1\"", "version: \"1.4\"", 1),
+    );
+    let output = workspace.run(&["--no-color"]);
+    assert!(!output.status.success());
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        errors.contains("`scope_key_matches` is not defined in the schema"),
+        "{errors}"
+    );
+    let dimensions_only = DISPATCH_CONFIG
+        .replacen("version: \"1\"", "version: \"1.4\"", 1)
+        .replace("        scope_key_matches: \"/\"\n", "");
+    workspace.write("tfgen.yml", &dimensions_only);
+    let output = workspace.run(&["--no-color"]);
+    assert!(!output.status.success());
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        errors.contains("`dispatch_dimensions` is not defined in the schema"),
+        "{errors}"
+    );
 }
 
 #[test]
@@ -1549,16 +1794,13 @@ fn a_config_of_a_version_tfgen_does_not_read_is_an_error_at_the_value() {
     assert!(!output.status.success());
     let errors = String::from_utf8_lossy(&output.stderr);
     assert!(errors.contains("--> tfgen.yml:1:10"), "{errors}");
+    let versions = "`\"1\"`, `\"1.0\"`, `\"1.1\"`, `\"1.2\"`, `\"1.3\"`, `\"1.4\"`, `\"1.5\"`";
     assert!(
-        errors.contains(
-            "`version` must be one of `\"1\"`, `\"1.0\"`, `\"1.1\"`, `\"1.2\"`, `\"1.3\"`, `\"1.4\"`"
-        ),
+        errors.contains(&format!("`version` must be one of {versions}")),
         "{errors}"
     );
     assert!(
-        errors.contains(
-            "`version` is one of `\"1\"`, `\"1.0\"`, `\"1.1\"`, `\"1.2\"`, `\"1.3\"`, `\"1.4\"`"
-        ),
+        errors.contains(&format!("`version` is one of {versions}")),
         "{errors}"
     );
 }
@@ -1731,7 +1973,7 @@ fn each_example_generates_the_files_it_commits() {
 fn every_tfgen_yml_of_the_repo_is_valid_against_the_published_schema() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let schema: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(manifest.join("schemas/tfgen-v1.4.schema.json")).unwrap(),
+        &fs::read_to_string(manifest.join("schemas/tfgen-v1.5.schema.json")).unwrap(),
     )
     .unwrap();
     let validator = jsonschema::draft202012::new(&schema).unwrap();
@@ -1741,6 +1983,7 @@ fn every_tfgen_yml_of_the_repo_is_valid_against_the_published_schema() {
             "MODULE_PER_COMPONENT_CONFIG".to_owned(),
             MODULE_PER_COMPONENT_CONFIG.to_owned(),
         ),
+        ("DISPATCH_CONFIG".to_owned(), DISPATCH_CONFIG.to_owned()),
     ];
     for example in EXAMPLES {
         let file = format!("{example}/tfgen.yml");

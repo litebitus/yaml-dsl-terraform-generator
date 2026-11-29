@@ -356,11 +356,15 @@ fn code_place(text: &str, span: &RefSpan) -> RefPlace {
     let before = text[..span.start].chars().next_back();
     let after = text[span.end..].chars().next();
     let beside_ref = text[..span.start].ends_with("}}") || text[span.end..].starts_with("{{");
-    if beside_ref || joins(before) || joins(after) {
-        return RefPlace::JoinedCode;
-    }
     let line_before = text[..span.start].rsplit('\n').next().unwrap_or("");
     let line_after = text[span.end..].split('\n').next().unwrap_or("");
+    let names_a_key = {
+        let after_spaces = line_after.trim_start();
+        after_spaces.starts_with('=') && !after_spaces.starts_with("==")
+    };
+    if beside_ref || names_a_key || joins(before) || joins(after) {
+        return RefPlace::JoinedCode;
+    }
     if line_before.trim().is_empty() && line_after.trim().is_empty() {
         RefPlace::AloneOnLine
     } else {
@@ -441,6 +445,8 @@ mod tests {
             "  value  = module.{{each.name}}.o\n",
             "  script = <<-EOT\n    echo {{stack.env}}\n  EOT\n",
             "  {{fold[\"locals\"]}}\n",
+            "  providers = { {{dispatch.cloud}} = {{dispatch.cloud}}.mock }\n",
+            "  same = {{each.name}} == \"mock\"\n",
             "}\n",
         );
         assert_eq!(
@@ -453,6 +459,9 @@ mod tests {
                 RefPlace::JoinedCode,
                 RefPlace::HeredocText,
                 RefPlace::AloneOnLine,
+                RefPlace::JoinedCode,
+                RefPlace::JoinedCode,
+                RefPlace::WholeValue,
             ]
         );
     }

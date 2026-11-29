@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mock-dsl",
+  "description": "A mock DSL of queues and the keys that encrypt them, on each cloud a stack declares, and a platform's repositories.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "cloud": {
+      "type": "object",
+      "description": "The clouds the stack's cloud resources are created on, each by its key. Default the env's clouds.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "regions": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "The cloud's regions. Default the env's regions of the cloud."
+          }
+        }
+      }
+    },
+    "key": {
+      "type": "object",
+      "description": "Encryption keys, each keyed `name <key name>`.",
+      "additionalProperties": { "$ref": "#/$defs/key" }
+    },
+    "queue": {
+      "type": "object",
+      "description": "Queues, each keyed `name <queue name>`.",
+      "additionalProperties": { "$ref": "#/$defs/queue" }
+    },
+    "mock/repository": {
+      "type": "object",
+      "description": "A platform's repositories, each keyed `name <repository name>`.",
+      "additionalProperties": { "$ref": "#/$defs/repository" }
+    }
+  },
+  "$defs": {
+    "key": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "The key's alias." },
+        "rotation": { "type": "boolean", "description": "Whether the key rotates yearly." }
+      }
+    },
+    "queue": {
+      "type": "object",
+      "required": ["name", "visibility_seconds"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "The queue's name." },
+        "visibility_seconds": {
+          "type": "integer",
+          "description": "Seconds a received message stays hidden."
+        },
+        "kms_key": {
+          "type": "string",
+          "description": "The key that encrypts the queue, as a reference."
+        },
+        "source_repository": {
+          "type": "string",
+          "description": "The repository whose code reads the queue, as a reference."
+        }
+      }
+    },
+    "repository": {
+      "type": "object",
+      "required": ["name", "visibility"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "The repository's name." },
+        "visibility": {
+          "enum": ["private", "public"],
+          "description": "Who sees the repository."
+        }
+      }
+    }
+  }
+}

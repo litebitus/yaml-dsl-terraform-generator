@@ -6,6 +6,7 @@ A YAML DSL over Terraform. A stack's author writes documents in the organization
 
 - Nothing about a DSL is built in: its syntax is a block of the `yaml-dsl.yml` the [YAML DSL editor](https://github.com/litebitus/vscode-yaml-dsl-editor) reads, and what it compiles to is `tfgen.yml` and plain HCL templates.
 - Layers: an environment's overlay folds over one common layer.
+- Component dispatch: a declaration is written once for every combination of dimensions the user defines, such as cloud and region.
 - Generated code reads in the document's order, value by value, in one style `terraform fmt` leaves unchanged.
 - Errors name their file, line and column; a stack with an error gets no files.
 - A run never walks the repo: stacks come from git, and they generate in parallel.
@@ -16,6 +17,7 @@ A YAML DSL over Terraform. A stack's author writes documents in the organization
 |---|---|
 | Every component in one module, at one pin | [`examples/one-module/`](examples/one-module) |
 | A module per component, each with its own source and version | [`examples/module-per-component/`](examples/module-per-component) |
+| A component per cloud, on each cloud and region a stack declares | [`examples/component-dispatch/`](examples/component-dispatch) |
 
 ## Configuration
 

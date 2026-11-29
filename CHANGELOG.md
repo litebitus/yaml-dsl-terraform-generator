@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Generation
+  - Component dispatch: a block's `dispatch_dimensions` write each declaration once for every combination of the dimensions' values, and its template and the references written in it read the combination as `dispatch.<name>`.
+  - `scope_key_matches` selects a block's declarations, and a reference rule's references, by a pattern on the scope key.
 - Templates
   - `each.delimiter_mapped_scope_key` and `reference.delimiter_mapped_scope_key`: the scope key with its delimiters mapped by the DSL definition's `scope_key_delimiter_mapping`, the form a Terraform label takes.
 - Refs

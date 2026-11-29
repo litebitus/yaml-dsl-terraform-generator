@@ -166,6 +166,8 @@ pub struct RefFrame<'f> {
     pub stack: &'f StackContext<'f>,
     pub generator: Option<&'f GeneratorContext<'f>>,
     pub each: Option<&'f Value>,
+    /// Each dispatch dimension's value in the combination a block is written for.
+    pub dispatch: Option<&'f Value>,
     pub reference: Option<&'f Value>,
 }
 
@@ -226,6 +228,7 @@ impl<'c> StackContext<'c> {
                 stack: self,
                 generator: None,
                 each: None,
+                dispatch: None,
                 reference: None,
             };
             evaluate_node(node, &frame)
@@ -261,6 +264,7 @@ impl<'c> GeneratorContext<'c> {
                 stack,
                 generator: Some(self),
                 each: None,
+                dispatch: None,
                 reference: None,
             };
             evaluate_value_rule(rule, &frame).map(Some)
@@ -274,6 +278,7 @@ impl<'f> RefFrame<'f> {
             stack,
             generator: None,
             each: None,
+            dispatch: None,
             reference: None,
         }
     }
@@ -281,6 +286,13 @@ impl<'f> RefFrame<'f> {
     pub fn with_each(self, each: &'f Value) -> Self {
         Self {
             each: Some(each),
+            ..self
+        }
+    }
+
+    pub fn with_dispatch(self, dispatch: &'f Value) -> Self {
+        Self {
+            dispatch: Some(dispatch),
             ..self
         }
     }
@@ -301,6 +313,9 @@ impl<'f> RefFrame<'f> {
         if self.each.is_some() {
             roots.push("each");
         }
+        if self.dispatch.is_some() {
+            roots.push("dispatch");
+        }
         if self.reference.is_some() {
             roots.push("reference");
         }
@@ -318,6 +333,10 @@ impl<'f> RefFrame<'f> {
             ),
             "each" => (
                 Some(self.each.ok_or_else(missing_root)?.clone()),
+                &path.steps[..],
+            ),
+            "dispatch" => (
+                Some(self.dispatch.ok_or_else(missing_root)?.clone()),
                 &path.steps[..],
             ),
             "reference" => (

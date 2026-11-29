@@ -15,7 +15,7 @@ use yaml_dsl_spec::schema::SchemaCache;
 use yaml_dsl_spec::{Diagnostic, Position};
 
 use crate::config_files::{
-    BlockRule, BlockSelection, DeclaredDsl, Generator, LoadedConfig, TfgenConfig,
+    BlockRule, BlockSelection, DeclaredDsl, DispatchDimension, Generator, LoadedConfig, TfgenConfig,
 };
 use crate::error_report::did_you_mean;
 use crate::generated_files::header_comment;
@@ -27,7 +27,7 @@ use crate::schema_overrides::SchemaOverrides;
 use crate::stack_discovery::git_files;
 use crate::template_filling::fill_body;
 use crate::value_writing::ValueWriter;
-use crate::yaml_values::{evaluate_node, evaluate_text};
+use crate::yaml_values::{evaluate_node, evaluate_text, evaluate_value_rule};
 
 /// Terraform's functions that read a file named by their first argument.
 const FILE_READING_FUNCTIONS: [&str; 9] = [
@@ -662,9 +662,9 @@ fn generator_file(
         stack: context,
         generator: Some(&generator_context),
         each: None,
+        dispatch: None,
         reference: None,
     };
-    let writer = ValueWriter::new(&generator.references, frame);
     let mut claimed: Vec<Vec<PathStep>> = Vec::new();
     let mut parts = Vec::new();
     let mut once_items = Vec::new();
@@ -677,10 +677,21 @@ fn generator_file(
                 continue;
             }
         };
+        let combinations = match dispatch_combinations(block, &frame) {
+            Ok(combinations) => combinations,
+            Err(diagnostic) => {
+                diagnostics.push(diagnostic);
+                continue;
+            }
+        };
         let Some(selected) = selected else {
-            match fill_body(&block.template, &frame, &writer) {
-                Ok(items) => once_items.extend(items),
-                Err(diagnostic) => diagnostics.push(diagnostic),
+            for combination in &combinations {
+                let combination_frame = frame_for_combination(frame, combination.as_ref());
+                let combination_writer = ValueWriter::new(&generator.references, combination_frame);
+                match fill_body(&block.template, &combination_frame, &combination_writer) {
+                    Ok(items) => once_items.extend(items),
+                    Err(diagnostic) => diagnostics.push(diagnostic),
+                }
             }
             continue;
         };
@@ -688,13 +699,17 @@ fn generator_file(
             if claimed.contains(&path) {
                 continue;
             }
-            let each_frame = frame.with_each(&each);
-            match fill_body(&block.template, &each_frame, &writer) {
-                Ok(items) => parts.push(WrittenPart {
-                    order: document_order(&resolved.document, &path),
-                    items,
-                }),
-                Err(diagnostic) => diagnostics.push(diagnostic),
+            for combination in &combinations {
+                let combination_frame = frame_for_combination(frame, combination.as_ref());
+                let combination_writer = ValueWriter::new(&generator.references, combination_frame);
+                let each_frame = combination_frame.with_each(&each);
+                match fill_body(&block.template, &each_frame, &combination_writer) {
+                    Ok(items) => parts.push(WrittenPart {
+                        order: document_order(&resolved.document, &path),
+                        items,
+                    }),
+                    Err(diagnostic) => diagnostics.push(diagnostic),
+                }
             }
             claimed.push(path);
         }
@@ -735,13 +750,17 @@ fn selected_parts(
 ) -> Result<Option<Vec<SelectedPart>>, Diagnostic> {
     let keeps_scope_key = |scope_key: Option<&String>| {
         let Some(scope_key) = scope_key else {
-            return block.scope_keys.is_none();
+            return block.scope_keys.is_none() && block.scope_key_matches.is_none();
         };
         block
             .scope_keys
             .as_ref()
             .is_none_or(|keys| keys.contains(scope_key))
             && !block.scope_keys_except.contains(scope_key)
+            && block
+                .scope_key_matches
+                .as_ref()
+                .is_none_or(|pattern| pattern.is_match(scope_key).unwrap_or(false))
     };
     let value_kept = |value: &Value| {
         block.value_matches.as_ref().is_none_or(|pattern| {
@@ -798,6 +817,74 @@ fn selected_parts(
             })
             .collect(),
     }))
+}
+
+/// Every combination of the block's dispatch dimensions' values, each the value a
+/// template reads as `dispatch`, in the order the dimensions are written; `None`
+/// alone for a block with no dimensions.
+fn dispatch_combinations(
+    block: &BlockRule,
+    frame: &RefFrame<'_>,
+) -> Result<Vec<Option<Value>>, Diagnostic> {
+    let Some(first_dimension) = block.dispatch_dimensions.first() else {
+        return Ok(vec![None]);
+    };
+    let position = &first_dimension.name_position;
+    let mut combinations: Vec<Vec<MapEntry>> = vec![Vec::new()];
+    for dimension in &block.dispatch_dimensions {
+        let mut extended = Vec::new();
+        for chosen in &combinations {
+            let chosen_value = Value::new(ValueKind::Map(chosen.clone()), position.clone());
+            let dimension_frame = frame.with_dispatch(&chosen_value);
+            for value in dimension_values(dimension, &dimension_frame)? {
+                let mut combination = chosen.clone();
+                combination.push(MapEntry {
+                    key: dimension.name.clone(),
+                    key_position: dimension.name_position.clone(),
+                    deferred_key: None,
+                    value,
+                });
+                extended.push(combination);
+            }
+        }
+        combinations = extended;
+    }
+    Ok(combinations
+        .into_iter()
+        .map(|entries| Some(Value::new(ValueKind::Map(entries), position.clone())))
+        .collect())
+}
+
+/// A dispatch dimension's values: the keys of the map it gives, or the items of
+/// the list.
+fn dimension_values(
+    dimension: &DispatchDimension,
+    frame: &RefFrame<'_>,
+) -> Result<Vec<Value>, Diagnostic> {
+    let given = evaluate_value_rule(&dimension.values_rule, frame)?;
+    match given.kind {
+        ValueKind::Map(entries) => Ok(entries
+            .into_iter()
+            .map(|entry| Value::string(entry.key, entry.key_position))
+            .collect()),
+        ValueKind::List(items) => Ok(items),
+        _ => Err(Diagnostic::at(
+            &dimension.name_position,
+            format!(
+                "dispatch dimension `{}` gives neither a map nor a list",
+                dimension.name
+            ),
+        )
+        .with_label("a dimension's values are a map's keys or a list's items")),
+    }
+}
+
+/// `frame`, reading `combination` as `dispatch` where there is one.
+fn frame_for_combination<'f>(frame: RefFrame<'f>, combination: Option<&'f Value>) -> RefFrame<'f> {
+    match combination {
+        Some(combination) => frame.with_dispatch(combination),
+        None => frame,
+    }
 }
 
 /// The stack's declarations, in the document's order, as a value selects them.

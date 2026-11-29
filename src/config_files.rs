@@ -23,7 +23,7 @@ use crate::template_filling::check_fixed_roots;
 pub const DSL_CONFIG_FILE: &str = "yaml-dsl.yml";
 pub const TFGEN_CONFIG_FILE: &str = "tfgen.yml";
 /// The `tfgen.yml` formats tfgen reads, by their `version`.
-const TFGEN_CONFIG_VERSIONS: &[&str] = &["1", "1.0", "1.1", "1.2", "1.3", "1.4"];
+const TFGEN_CONFIG_VERSIONS: &[&str] = &["1", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5"];
 /// The `tfgen.yml` format that has no `performance`.
 const UNTUNED_CONFIG_VERSION: &str = "1.0";
 /// The `tfgen.yml` formats whose `values` have no `first`.
@@ -31,6 +31,9 @@ const FIRSTLESS_CONFIG_VERSIONS: &[&str] = &["1.0", "1.1"];
 /// The `tfgen.yml` formats whose generators have no
 /// `validation_fallback_to_remote_schemas`.
 const FALLBACKLESS_CONFIG_VERSIONS: &[&str] = &["1.0", "1.1", "1.2", "1.3"];
+/// The `tfgen.yml` formats whose blocks have no `dispatch_dimensions`, and whose
+/// blocks and references have no `scope_key_matches`.
+const DISPATCHLESS_CONFIG_VERSIONS: &[&str] = &["1.0", "1.1", "1.2", "1.3", "1.4"];
 const DEFAULT_DESCRIPTOR: &str = "stack.tg.hcl";
 pub const DEFAULT_SCHEMA_CACHE_CAPACITY: usize = 100;
 
@@ -103,7 +106,17 @@ pub struct BlockRule {
     pub selection: BlockSelection,
     pub scope_keys: Option<Vec<String>>,
     pub scope_keys_except: Vec<String>,
+    pub scope_key_matches: Option<Regex>,
     pub value_matches: Option<Regex>,
+    pub dispatch_dimensions: Vec<DispatchDimension>,
+}
+
+/// A block's dispatch dimension: its name, and the value giving its values, the
+/// keys of a map or the items of a list.
+pub struct DispatchDimension {
+    pub name: String,
+    pub name_position: Position,
+    pub values_rule: ValueRule,
 }
 
 pub enum BlockSelection {
@@ -116,6 +129,7 @@ pub enum BlockSelection {
 pub struct ReferenceRule {
     pub scope: String,
     pub scope_keys: Option<Vec<String>>,
+    pub scope_key_matches: Option<Regex>,
     pub path_matches: Option<Regex>,
     pub template: TemplateText,
 }
@@ -378,13 +392,13 @@ impl Generator {
         let mut blocks = Vec::new();
         if let Some(listed) = generator.optional("blocks") {
             for block in items(listed, "`blocks`")? {
-                blocks.push(BlockRule::read(block, directory)?);
+                blocks.push(BlockRule::read(block, directory, version)?);
             }
         }
         let mut references = Vec::new();
         if let Some(listed) = generator.optional("references") {
             for reference in items(listed, "`references`")? {
-                references.push(ReferenceRule::read(reference, source)?);
+                references.push(ReferenceRule::read(reference, source, version)?);
             }
         }
         generator.finish()?;
@@ -465,7 +479,8 @@ impl ValueRule {
 }
 
 impl BlockRule {
-    fn read(node: &Node, directory: &Path) -> Result<Self, Diagnostic> {
+    fn read(node: &Node, directory: &Path, version: &str) -> Result<Self, Diagnostic> {
+        let takes_dispatch = !DISPATCHLESS_CONFIG_VERSIONS.contains(&version);
         let mut block = MapReader::new(node, "a block")?;
         let template = template_file(block.required("template")?, directory)?;
         let scope = |block: &mut MapReader<'_>| -> Result<String, Diagnostic> {
@@ -497,9 +512,26 @@ impl BlockRule {
             Some(keys) => texts(keys, "`scope_keys_except`")?,
             None => Vec::new(),
         };
+        let scope_key_matches = if takes_dispatch {
+            optional_regex(&mut block, "scope_key_matches")?
+        } else {
+            None
+        };
         let value_matches = match block.optional("value_matches") {
             Some(pattern) => Some(regex(pattern)?),
             None => None,
+        };
+        let dimensions = if takes_dispatch {
+            block.optional("dispatch_dimensions")
+        } else {
+            None
+        };
+        let dispatch_dimensions = match dimensions {
+            Some(dimensions) => entries(dimensions, "`dispatch_dimensions`")?
+                .iter()
+                .map(DispatchDimension::read)
+                .collect::<Result<_, _>>()?,
+            None => Vec::new(),
         };
         block.finish()?;
         Ok(Self {
@@ -507,18 +539,42 @@ impl BlockRule {
             selection,
             scope_keys,
             scope_keys_except,
+            scope_key_matches,
             value_matches,
+            dispatch_dimensions,
+        })
+    }
+}
+
+impl DispatchDimension {
+    fn read(entry: &Entry) -> Result<Self, Diagnostic> {
+        let what = format!("dispatch dimension `{}`", entry.key);
+        let mut dimension = MapReader::new(&entry.value, &what)?;
+        let values_rule = ValueRule::Single {
+            value: dimension.required("value")?.clone(),
+            default: dimension.optional("default").cloned(),
+        };
+        dimension.finish()?;
+        Ok(Self {
+            name: entry.key.clone(),
+            name_position: entry.key_position.clone(),
+            values_rule,
         })
     }
 }
 
 impl ReferenceRule {
-    fn read(node: &Node, source: &str) -> Result<Self, Diagnostic> {
+    fn read(node: &Node, source: &str, version: &str) -> Result<Self, Diagnostic> {
         let mut rule = MapReader::new(node, "a reference")?;
         let scope = text(rule.required("scope")?, "`scope`")?;
         let scope_keys = match rule.optional("scope_keys") {
             Some(keys) => Some(texts(keys, "`scope_keys`")?),
             None => None,
+        };
+        let scope_key_matches = if DISPATCHLESS_CONFIG_VERSIONS.contains(&version) {
+            None
+        } else {
+            optional_regex(&mut rule, "scope_key_matches")?
         };
         let path_matches = match rule.optional("path_matches") {
             Some(pattern) => Some(regex(pattern)?),
@@ -534,6 +590,7 @@ impl ReferenceRule {
         Ok(Self {
             scope,
             scope_keys,
+            scope_key_matches,
             path_matches,
             template,
         })
@@ -796,6 +853,14 @@ fn texts(node: &Node, what: &str) -> Result<Vec<String>, Diagnostic> {
 fn json_path(node: &Node) -> Result<PathPattern, Diagnostic> {
     let path = text(node, "a JSONPath")?;
     PathPattern::parse(&path, &[]).map_err(|error| Diagnostic::at(&node.position, error.message))
+}
+
+/// The regular expression under `key`, where the map holds one.
+fn optional_regex(
+    reader: &mut MapReader<'_>,
+    key: &'static str,
+) -> Result<Option<Regex>, Diagnostic> {
+    reader.optional(key).map(regex).transpose()
 }
 
 fn regex(node: &Node) -> Result<Regex, Diagnostic> {

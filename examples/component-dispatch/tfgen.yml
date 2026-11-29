@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=https://github.com/litebitus/yaml-dsl-terraform-generator/releases/latest/download/tfgen-v1.schema.json
+version: "1"
+
+globals:
+  dev:
+    cloud:
+      aws:
+        regions: [mock-region-1]
+      gcp:
+        regions: [mock-region-3]
+
+generators:
+  mock-dsl:
+    written_to: main.tf
+    blocks:
+      - template: templates/platform_module.hcl
+        each: declaration
+        scope: RESOURCE
+        scope_key_matches: "/"
+      - template: templates/cloud_module.hcl
+        each: declaration
+        scope: RESOURCE
+        dispatch_dimensions:
+          cloud:
+            value: '{{fold["cloud"]}}'
+            default: "{{tfgen[stack.env].cloud}}"
+          region:
+            value: '{{fold["cloud"][dispatch.cloud]["regions"]}}'
+            default: "{{tfgen[stack.env].cloud[dispatch.cloud].regions}}"
+      - template: templates/provider.hcl
+        dispatch_dimensions:
+          cloud:
+            value: '{{fold["cloud"]}}'
+            default: "{{tfgen[stack.env].cloud}}"
+          region:
+            value: '{{fold["cloud"][dispatch.cloud]["regions"]}}'
+            default: "{{tfgen[stack.env].cloud[dispatch.cloud].regions}}"
+      - template: templates/modules_version.hcl
+    references:
+      - scope: RESOURCE
+        scope_key_matches: "/"
+        template: "module.{{reference.delimiter_mapped_scope_key}}_{{reference.name}}{{reference.path}}"
+      - scope: RESOURCE
+        template: "module.{{reference.delimiter_mapped_scope_key}}_{{reference.name}}_{{dispatch.cloud}}_{{dispatch.region}}{{reference.path}}"
+
+templates:
+  terraform:
+    file: templates/terraform.hcl
+    written_to: terraform.tf
+    required_providers:
+      aws: hashicorp/aws
+      gcp: hashicorp/google
