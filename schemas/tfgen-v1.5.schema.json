@@ -290,7 +290,7 @@
         "template": {
           "type": "string",
           "minLength": 1,
-          "description": "The HCL expression written for the reference, reading `reference.scope_key`, `reference.name` and `reference.path`."
+          "description": "The HCL expression written for the reference, reading the `reference` root, whose fields tfgen's design doc lists under section `Template roots`."
         }
       }
     },
