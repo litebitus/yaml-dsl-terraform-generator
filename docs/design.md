@@ -528,6 +528,7 @@ A ref, `{{<root>.<path>}}`, stands in a template, a global or a generator settin
 | `tfgen` | the globals of `tfgen.yml`: `tfgen[stack.env].region` |
 
 - A path names keys as written. `[…]` holding another ref indexes by that ref's value.
+- `[<integer>]` is an item of a list the path says is there, counted from `0`: `tfgen[stack.env].regions[0]`. An index past the list's end is an error naming the path and how many items the list holds.
 - `.key` is a key the path says is there, and a miss is an error naming the path. `["key"]` is a key that may be absent, and a miss answers nothing.
 - What no file holds about a stack is a builtin of the `stack` root, spelled `stack.__<name>__`:
 

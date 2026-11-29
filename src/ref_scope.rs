@@ -96,6 +96,29 @@ pub fn absent_key(
         .with_help(did_you_mean(key, held))
 }
 
+/// The item at `index` of the list `value`, which a `[<integer>]` step says is there.
+fn list_item(
+    value: &Value,
+    index: usize,
+    path: &RefPath,
+    holder: &RefPath,
+    position: &Position,
+) -> Result<Value, Diagnostic> {
+    let ValueKind::List(items) = &value.kind else {
+        return Err(Diagnostic::at(
+            position,
+            format!("`{path}`: `{holder}` is not a list, so `[{index}]` reads nothing"),
+        ));
+    };
+    items.get(index).cloned().ok_or_else(|| {
+        Diagnostic::at(
+            position,
+            format!("`{path}` reads an item that is not there"),
+        )
+        .with_label(format!("`{holder}` holds {} items", items.len()))
+    })
+}
+
 /// A ref reading a root the text it stands in is not filled with.
 pub fn unread_root(path: &RefPath, roots: &[String], position: &Position) -> Diagnostic {
     let read = roots
@@ -365,6 +388,15 @@ impl<'f> RefFrame<'f> {
                 })?;
                 (key, true)
             }
+            RefStep::ListIndex(index) => {
+                return Err(Diagnostic::at(
+                    position,
+                    format!(
+                        "`{path}`: `[{index}]` indexes a list, and `{}` names its entries by key",
+                        path.root
+                    ),
+                ));
+            }
         })
     }
 
@@ -376,6 +408,9 @@ impl<'f> RefFrame<'f> {
         holder: &RefPath,
         position: &Position,
     ) -> Result<Option<Value>, Diagnostic> {
+        if let RefStep::ListIndex(index) = step {
+            return list_item(value.local_value(), *index, path, holder, position).map(Some);
+        }
         let (key, required) = self.step_key(step, path, position)?;
         let value = value.local_value();
         let found = match &value.kind {

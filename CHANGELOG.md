@@ -4,6 +4,8 @@
 
 - Templates
   - `each.delimiter_mapped_scope_key` and `reference.delimiter_mapped_scope_key`: the scope key with its delimiters mapped by the DSL definition's `scope_key_delimiter_mapping`, the form a Terraform label takes.
+- Refs
+  - `[<integer>]` reads an item of a list, such as `tfgen[stack.env].regions[0]`.
 
 ## v0.3.0 — 2026-11-27
 

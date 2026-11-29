@@ -757,6 +757,50 @@ fn a_scope_key_with_a_delimiter_is_written_through_its_delimiter_mapping() {
 }
 
 #[test]
+fn a_ref_reads_a_list_item_by_its_index_and_an_item_not_there_is_an_error() {
+    let workspace = MockWorkspace::new("list-index");
+    one_module_workspace(&workspace);
+    workspace.write(
+        "tfgen.yml",
+        &ONE_MODULE_CONFIG.replace(
+            "  dev:\n    region: mock-region-1\n",
+            "  dev:\n    region: mock-region-1\n    regions: [mock-region-1, mock-region-2]\n",
+        ),
+    );
+    let provider_reading = |index: usize| {
+        format!(
+            concat!(
+                "provider \"mock\" {{\n  region = \"{{{{tfgen[stack.env].regions[{index}]}}}}\"\n}}\n\n",
+                "terraform {{\n  required_providers {{\n    {{{{stack.__required_providers__}}}}\n  }}\n}}\n",
+            ),
+            index = index
+        )
+    };
+    workspace.write("templates/provider.hcl", &provider_reading(1));
+    let output = workspace.run(&["--no-color", "--stack", "stacks/dev"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let providers = workspace.read("stacks/dev/providers.tf");
+    assert!(
+        providers.contains("region = \"mock-region-2\""),
+        "{providers}"
+    );
+
+    workspace.write("templates/provider.hcl", &provider_reading(2));
+    let output = workspace.run(&["--no-color", "--stack", "stacks/dev"]);
+    assert!(!output.status.success());
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        errors.contains("reads an item that is not there"),
+        "{errors}"
+    );
+    assert!(errors.contains("holds 2 items"), "{errors}");
+}
+
+#[test]
 fn a_merge_left_for_the_target_keeps_the_field_its_declaring_key_sets() {
     let workspace = MockWorkspace::new("merge-left-for-target");
     one_module_workspace(&workspace);

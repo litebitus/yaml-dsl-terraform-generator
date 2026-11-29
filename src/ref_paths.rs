@@ -15,6 +15,8 @@ pub enum RefStep {
     OptionalKey(String),
     /// `[<ref>]`: the key or index another ref's value names.
     IndexedBy(RefPath),
+    /// `[<integer>]`: an item of a list, which the path says is there.
+    ListIndex(usize),
 }
 
 /// A ref in a text: its byte range, braces included, and its path.
@@ -91,6 +93,9 @@ impl PathParser<'_> {
                     .ok_or_else(|| format!("`{}` has no closing `\"]`", self.text))?;
                 steps.push(RefStep::OptionalKey(quoted[..close].to_owned()));
                 self.position += 2 + close + 2;
+            } else if let Some((index, length)) = list_index(rest) {
+                steps.push(RefStep::ListIndex(index));
+                self.position += length;
             } else if rest.starts_with('[') {
                 self.position += 1;
                 let inner = self.path()?;
@@ -122,6 +127,17 @@ impl PathParser<'_> {
     }
 }
 
+/// The index `[<integer>]` at the start of `text` names, and the length it spans.
+fn list_index(text: &str) -> Option<(usize, usize)> {
+    let inner = text.strip_prefix('[')?;
+    let digits = inner.find(|character: char| !character.is_ascii_digit())?;
+    if digits == 0 || !inner[digits..].starts_with(']') {
+        return None;
+    }
+    let index = inner[..digits].parse().ok()?;
+    Some((index, 1 + digits + 1))
+}
+
 fn is_root_character(character: char) -> bool {
     character.is_ascii_alphanumeric() || character == '_'
 }
@@ -138,6 +154,7 @@ impl std::fmt::Display for RefPath {
                 RefStep::RequiredKey(key) => write!(formatter, ".{key}")?,
                 RefStep::OptionalKey(key) => write!(formatter, "[\"{key}\"]")?,
                 RefStep::IndexedBy(path) => write!(formatter, "[{path}]")?,
+                RefStep::ListIndex(index) => write!(formatter, "[{index}]")?,
             }
         }
         Ok(())
@@ -164,6 +181,18 @@ mod tests {
             ]
         );
         assert_eq!(path.to_string(), "tfgen[stack.env][\"region\"].name");
+    }
+
+    #[test]
+    fn a_path_reads_a_list_index_beside_a_ref_index() {
+        let path = parse_path("tfgen[stack.env].regions[0]").unwrap();
+        assert_eq!(path.steps[2], RefStep::ListIndex(0));
+        assert_eq!(path.to_string(), "tfgen[stack.env].regions[0]");
+        assert_eq!(
+            parse_path("tfgen.regions[12].name").unwrap().steps[1],
+            RefStep::ListIndex(12)
+        );
+        assert!(parse_path("tfgen.regions[1").is_err());
     }
 
     #[test]
