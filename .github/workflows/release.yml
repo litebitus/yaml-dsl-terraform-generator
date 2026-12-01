@@ -180,7 +180,7 @@ jobs:
           key: ${{ matrix.target }}
 
       - name: Build and package the target
-        uses: litebitus/go-publisher@action/v1.1.0
+        uses: litebitus/go-publisher@action/v1.1.1
         with:
           args: release --part --clean
         env:
@@ -240,7 +240,7 @@ jobs:
             { echo "CHANGELOG.md has no section for $NEXT to release" >&2; exit 1; }
 
       - name: Publish the release from its parts
-        uses: litebitus/go-publisher@action/v1.1.0
+        uses: litebitus/go-publisher@action/v1.1.1
         with:
           args: release --combine --release-notes ${{ runner.temp }}/release-notes.md
         env:
