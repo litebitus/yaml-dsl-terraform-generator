@@ -179,19 +179,6 @@ jobs:
         with:
           key: ${{ matrix.target }}
 
-      - name: Set up Zig
-        uses: mlugg/setup-zig@v2.2.1
-        with:
-          version: 0.17.0
-
-      - name: Install the cross-compiling tools
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          cargo install cargo-zigbuild --locked --version 0.24.0
-          rustup target add "$TARGET"
-
       - name: Build and package the target
         uses: litebitus/go-publisher@action/v1.1.0
         with:

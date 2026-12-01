@@ -14,7 +14,7 @@ builds:
   - id: tfgen
     builder: rust
     binary: tfgen
-    command: zigbuild
+    command: build
     flags:
       - --release
     env:
