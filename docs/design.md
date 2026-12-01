@@ -682,7 +682,15 @@ A run's cost grows with the stacks it compiles and never with the size of the re
 
 ## Release
 
-GoReleaser builds `tfgen` for darwin and linux, on arm64 and amd64, on a macOS runner so the darwin binaries link against the macOS SDK, and publishes a GitHub release with a Homebrew cask in `litebitus/homebrew-tap`. Each archive carries the completion scripts, generated from the binary being released, and the cask installs them.
+[go-publisher](https://github.com/litebitus/go-publisher) builds `tfgen` for darwin and linux, on arm64 and amd64, and publishes a GitHub release with a Homebrew cask in `litebitus/homebrew-tap`. Each archive carries the completion scripts, generated from the binary being released, and the cask installs them.
+
+The release is built in parts, one target per runner, all at the same time, and published from one:
+
+| Job | Runs on | Does |
+|---|---|---|
+| version | Linux | computes the version, stamps the changelogs and the version, tags and pushes; a branch head already tagged with no GitHub release is resumed from its tag |
+| part | macOS for a darwin target, so it links against the macOS SDK; Linux for a linux target | `release --part` for its target |
+| combine | Linux | `release --combine` with every part, the release notes from the version's changelog section |
 
 ## TODO
 

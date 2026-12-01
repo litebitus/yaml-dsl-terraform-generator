@@ -50,7 +50,7 @@ use crate::stack_descriptor::{TFGEN_GLOBAL, read_globals};
 use crate::stack_discovery::{named_stacks, repository_root, repository_stacks};
 use crate::stack_generation::{StackJob, generate_stack};
 
-/// The release a build is of, which GoReleaser passes at build time; `dev` for
+/// The release a build is of, which go-publisher passes at build time; `dev` for
 /// any other build.
 const VERSION: &str = match option_env!("TFGEN_VERSION") {
     Some(version) => version,

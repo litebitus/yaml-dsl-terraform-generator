@@ -36,10 +36,12 @@ jobs:
       - name: Test
         run: make test
 
-  release:
+  version:
     needs: test
-    runs-on: macos-26
-    timeout-minutes: 30
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    outputs:
+      next: ${{ steps.version.outputs.next }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
@@ -49,9 +51,6 @@ jobs:
 
       - name: Set up Rust
         run: rustup toolchain install
-
-      - name: Cache the cargo registry, tools and builds
-        uses: Swatinem/rust-cache@v2.9.3
 
       - name: Set up Go
         uses: actions/setup-go@v7.0.0
@@ -66,8 +65,24 @@ jobs:
         id: version
         env:
           BUMP: ${{ inputs.bump }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          tagged="$(git describe --tags --exact-match --match 'v*' HEAD 2>/dev/null || true)"
+          if [ -n "$tagged" ]; then
+            lookup_errors="$RUNNER_TEMP/release-lookup.err"
+            if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tagged}" --silent 2>"$lookup_errors"; then
+              :
+            elif grep -q "HTTP 404" "$lookup_errors"; then
+              echo "next=$tagged" >> "$GITHUB_OUTPUT"
+              echo "resume=true" >> "$GITHUB_OUTPUT"
+              echo "Resuming $tagged: the branch head is tagged $tagged, which has no GitHub release"
+              exit 0
+            else
+              cat "$lookup_errors" >&2
+              exit 1
+            fi
+          fi
           case "$BUMP" in
             patch|minor|major) next="$(svu "$BUMP")" ;;
             auto)
@@ -83,9 +98,11 @@ jobs:
             exit 1
           fi
           echo "next=$next" >> "$GITHUB_OUTPUT"
+          echo "resume=false" >> "$GITHUB_OUTPUT"
           echo "Current: $current -> Next: $next"
 
       - name: Check the release before changing anything
+        if: ${{ steps.version.outputs.resume != 'true' }}
         env:
           NEXT: ${{ steps.version.outputs.next }}
         run: |
@@ -108,6 +125,100 @@ jobs:
             exit 1
           fi
 
+      - name: Stamp the changelogs and the version, tag and push
+        if: ${{ !inputs.dry_run && steps.version.outputs.resume != 'true' }}
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          set -euo pipefail
+          export RELEASE_DATE="$(date -u +%Y-%m-%d)" VERSION_NUMBER="${NEXT#v}"
+          perl -pi -e 's/^## Unreleased$/$&\n\n## $ENV{NEXT} — $ENV{RELEASE_DATE}/i' CHANGELOG.md
+          perl -pi -e 's/^## (\d+\.\d+) — unreleased$/## $1 — tfgen $ENV{NEXT}, $ENV{RELEASE_DATE}/i' schemas/CHANGELOG.md
+          perl -pi -e '$stamped ||= s/^version = ".*"$/version = "$ENV{VERSION_NUMBER}"/' Cargo.toml
+          cargo update --workspace
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md schemas/CHANGELOG.md Cargo.toml Cargo.lock
+          git commit -m "docs(changelog): ${NEXT}"
+          git tag -a "$NEXT" -m "Release $NEXT"
+          git push --atomic origin "HEAD:${GITHUB_REF_NAME}" "$NEXT"
+
+      - name: Dry run summary
+        if: ${{ inputs.dry_run }}
+        run: echo "DRY RUN - would release ${{ steps.version.outputs.next }}"
+
+  part:
+    needs: version
+    if: ${{ !inputs.dry_run }}
+    strategy:
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-26
+          - target: x86_64-apple-darwin
+            runner: macos-26
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-26.04-arm
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.next }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Set up Rust
+        run: rustup toolchain install
+
+      - name: Cache the cargo registry, tools and builds
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Set up Zig
+        uses: mlugg/setup-zig@v2.2.1
+        with:
+          version: 0.17.0
+
+      - name: Install the cross-compiling tools
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          cargo install cargo-zigbuild --locked --version 0.24.0
+          rustup target add "$TARGET"
+
+      - name: Build and package the target
+        uses: litebitus/go-publisher@action/v1.1.0
+        with:
+          args: release --part --clean
+        env:
+          TARGET: ${{ matrix.target }}
+
+      - name: Keep the target's release part
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ matrix.target }}
+          path: dist/${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 1
+
+  combine:
+    needs: [version, part]
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.next }}
+          fetch-depth: 0
+          fetch-tags: true
+
       - name: Gather the schemas a release attaches
         run: |
           set -euo pipefail
@@ -122,55 +233,37 @@ jobs:
           done
           echo "SCHEMA_ASSETS=$assets" >> "$GITHUB_ENV"
 
-      - name: Set up Zig
-        uses: mlugg/setup-zig@v2.2.1
+      - name: Gather the release parts
+        uses: actions/download-artifact@v8.0.2
         with:
-          version: 0.17.0
+          path: dist
 
-      - name: Install the cross-compiling tools
-        run: |
-          set -euo pipefail
-          cargo install cargo-zigbuild --locked --version 0.24.0
-          rustup target add aarch64-apple-darwin aarch64-unknown-linux-gnu x86_64-apple-darwin x86_64-unknown-linux-gnu
-
-      - name: Stamp the changelogs and the version, tag and push
-        if: ${{ !inputs.dry_run }}
+      - name: Write the release notes from the version's changelog section
         env:
-          NEXT: ${{ steps.version.outputs.next }}
+          NEXT: ${{ needs.version.outputs.next }}
         run: |
           set -euo pipefail
-          awk 'tolower($0) == "## unreleased" { inside = 1; next } /^## / { inside = 0 } inside' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
-          export RELEASE_DATE="$(date -u +%Y-%m-%d)" VERSION_NUMBER="${NEXT#v}"
-          perl -pi -e 's/^## Unreleased$/$&\n\n## $ENV{NEXT} — $ENV{RELEASE_DATE}/i' CHANGELOG.md
-          perl -pi -e 's/^## (\d+\.\d+) — unreleased$/## $1 — tfgen $ENV{NEXT}, $ENV{RELEASE_DATE}/i' schemas/CHANGELOG.md
-          perl -pi -e '$stamped ||= s/^version = ".*"$/version = "$ENV{VERSION_NUMBER}"/' Cargo.toml
-          cargo update --workspace
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add CHANGELOG.md schemas/CHANGELOG.md Cargo.toml Cargo.lock
-          git commit -m "docs(changelog): ${NEXT}"
-          git tag -a "$NEXT" -m "Release $NEXT"
-          git push --atomic origin "HEAD:${GITHUB_REF_NAME}" "$NEXT"
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v heading="## ${NEXT} " '
+            index($0, heading) == 1 { inside = 1; next }
+            /^## / { inside = 0 }
+            inside
+          ' CHANGELOG.md > "$notes"
+          grep -q '[^[:space:]]' "$notes" ||
+            { echo "CHANGELOG.md has no section for $NEXT to release" >&2; exit 1; }
 
-      - name: Build and publish the release
-        if: ${{ !inputs.dry_run }}
-        uses: goreleaser/goreleaser-action@v7.3.0
+      - name: Publish the release from its parts
+        uses: litebitus/go-publisher@action/v1.1.0
         with:
-          version: "v2.19.0"
-          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
+          args: release --combine --release-notes ${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ github.token }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
 
       - name: Summary
-        if: ${{ !inputs.dry_run }}
         env:
-          NEXT: ${{ steps.version.outputs.next }}
+          NEXT: ${{ needs.version.outputs.next }}
         run: |
           set -euo pipefail
           commit="$(git rev-parse --short=7 HEAD)"
           echo "Released \`tfgen\` \`${NEXT#v}\` from commit \`${commit}\`." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Dry run summary
-        if: ${{ inputs.dry_run }}
-        run: echo "DRY RUN - would release ${{ steps.version.outputs.next }}"
