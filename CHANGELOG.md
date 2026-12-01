@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.3.1 — 2026-12-01
+
 - Generation
   - Component dispatch: a block's `dispatch_dimensions` write each declaration once for every combination of the dimensions' values, and its template, the references written in it and the `values` they read can read the combination as `dispatch.<name>`.
   - `scope_key_matches` selects a block's declarations, and a reference rule's references, by a pattern on the scope key.
