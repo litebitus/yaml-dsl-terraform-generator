@@ -689,7 +689,7 @@ The release is built in parts, one target per runner, all at the same time, and 
 | Job | Runs on | Does |
 |---|---|---|
 | version | Linux | computes the version, stamps the changelogs and the version, tags and pushes; a branch head already tagged with no GitHub release is resumed from its tag |
-| part | its target's own OS and architecture | `release --part` for its target |
+| part | its target's own OS and architecture, except an x86-64 darwin target, which builds on arm64 macOS | `release --part` for its target |
 | combine | Linux | `release --combine` with every part, the release notes from the version's changelog section |
 
 ## TODO
