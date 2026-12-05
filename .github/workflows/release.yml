@@ -157,9 +157,9 @@ jobs:
             runner: macos-26
           - target: x86_64-apple-darwin
             runner: macos-26
-          - target: aarch64-unknown-linux-gnu
+          - target: aarch64-unknown-linux-musl
             runner: ubuntu-26.04-arm
-          - target: x86_64-unknown-linux-gnu
+          - target: x86_64-unknown-linux-musl
             runner: ubuntu-26.04
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -173,6 +173,10 @@ jobs:
 
       - name: Set up Rust
         run: rustup toolchain install
+
+      - name: Install the musl C toolchain
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes musl-tools
 
       - name: Cache the cargo registry, tools and builds
         uses: Swatinem/rust-cache@v2.9.3

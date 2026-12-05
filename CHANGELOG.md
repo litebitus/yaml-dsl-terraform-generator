@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Distribution
+  - The Linux binaries are statically linked against musl, so they run whatever the host's glibc.
+
 ## v0.3.1 — 2026-12-01
 
 - Generation
